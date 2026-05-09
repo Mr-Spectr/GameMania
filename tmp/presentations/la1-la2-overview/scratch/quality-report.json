@@ -1,0 +1,14 @@
+{
+  "workspace": "C:\\Users\\Abhay\\Documents\\New project\\tmp\\presentations\\la1-la2-overview",
+  "pptx": "C:\\Users\\Abhay\\Documents\\New project\\tmp\\presentations\\la1-la2-overview\\output\\output.pptx",
+  "checks": {
+    "output_hygiene": {
+      "output_dir": "C:\\Users\\Abhay\\Documents\\New project\\tmp\\presentations\\la1-la2-overview\\output",
+      "unexpected_files": []
+    }
+  },
+  "failures": [
+    "PPTX package inspection failed: unzip -Z1 C:\\Users\\Abhay\\Documents\\New project\\tmp\\presentations\\la1-la2-overview\\output\\output.pptx failed"
+  ],
+  "warnings": []
+}

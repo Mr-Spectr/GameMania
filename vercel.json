@@ -1,0 +1,8 @@
+{
+  "experimentalServices": {
+    "backend": {
+      "entrypoint": "app.py",
+      "routePrefix": "/"
+    }
+  }
+}

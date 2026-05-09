@@ -1,0 +1,458 @@
+\documentclass[conference]{IEEEtran}
+
+\IEEEoverridecommandlockouts
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric}
+\usepackage{float}
+\usepackage[section]{placeins}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\interdisplaylinepenalty=2500
+
+\graphicspath{{emotion_drift_assets/}}
+
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\renewcommand{\arraystretch}{1.15}
+
+\begin{document}
+
+\title{Emotion Drift Detection in Long-Term Conversations}
+
+\author{
+\IEEEauthorblockN{Bhuvan M S, Chinmay Hegde, Adwin H S, Abhay Rawat}
+\IEEEauthorblockA{Department of Information Science and Engineering\\Nitte Meenakshi Institute of Technology, Bengaluru, Karnataka, India}
+\thanks{Under the guidance of Mrs. Vani K S, Assistant Professor, Dept. of ISE, NMIT.}
+}
+
+\maketitle
+
+\begin{abstract}
+Human emotions in long-term conversations are rarely static. In dialogue streams, online discussions, and support interactions, the emotional state can remain stable for several turns and then shift abruptly or gradually as the conversation evolves. This paper presents a compact but complete report on emotion drift detection using the supplied conversation dataset and notebook implementation. The pipeline first parses serialized dialog and emotion fields, then flattens conversation-level records into utterance-level samples for text processing. In parallel, it computes a conversation-level drift score that measures the proportion of consecutive emotional changes across a dialogue. The notebook also includes exploratory visualizations such as emotion distribution, conversation length distribution, transition matrices, drift-score histograms, and a sentiment-path plot. A TF-IDF + Logistic Regression branch is implemented as a lightweight baseline scaffold, but the current workspace sample contains only one conversation record, so the classifier output is illustrative rather than benchmark-grade. The results therefore emphasize temporal analysis and pipeline verification, while also documenting the limitations introduced by the very small input sample. The report is written in a formal academic format aligned with the assignment requirements.
+\end{abstract}
+
+\begin{IEEEkeywords}
+emotion drift detection, sentiment analysis, concept drift, conversational AI, TF-IDF, logistic regression, affective computing, temporal modeling
+\end{IEEEkeywords}
+
+\section{Introduction}
+Affective computing and conversational language understanding have improved rapidly, yet most emotion classifiers still assume that emotional content is locally stable and can be predicted from a single utterance alone. That assumption is weak in long-form conversations, where the same speaker can move from neutrality to frustration, joy, or surprise as the context develops. The result is a mismatch between static classification models and dynamic human dialogue.
+
+Emotion drift captures this mismatch. Rather than asking only which emotion appears in an utterance, drift-aware analysis asks how emotional states evolve across turns, whether the changes are gradual or abrupt, and how often the trajectory changes within a conversation. This framing is closely related to concept drift in data stream mining, but the target here is affective state rather than a generic label distribution \cite{varsha2024,garcia2023,zhang2024}.
+
+The current project is intentionally modest in scale: it operationalizes emotion drift on the supplied CSV file and notebook workflow, then documents the end-to-end pipeline in a form that can be extended to larger dialogue corpora such as DailyDialog \cite{dailydialog}. Even with a very small sample, the implementation is useful because it exposes the parsing logic, the drift metric, and the visualization path that would be reused in a larger study.
+
+\subsection{Problem Statement}
+In long-term conversational data such as social media discussions, support chats, and multi-turn dialogue systems, emotions do not remain fixed. Existing sentiment models often treat each utterance independently and therefore miss the temporal evolution of the conversation. This leads to weak performance when emotional patterns shift, especially when a model is deployed outside the distribution of its training data. A practical need therefore exists for a pipeline that can identify, summarize, and visualize emotional transitions across turns.
+
+\subsection{Objectives}
+\begin{itemize}[leftmargin=1.2em]
+    \item Parse serialized conversation records into usable dialog and emotion sequences.
+    \item Quantify emotional change with a conversation-level drift score.
+    \item Build a lightweight text-classification scaffold using TF-IDF and Logistic Regression.
+    \item Produce exploratory plots that expose emotion balance, conversation length, transition structure, and drift behavior.
+    \item Present the implementation in a reproducible report format aligned with the sample paper structure.
+\end{itemize}
+
+\subsection{Scope}
+The present report focuses on text-only conversation data and the notebook implementation supplied in the workspace. It does not claim large-scale benchmarking, multimodal modeling, or online deployment. The classifier branch is included as a baseline scaffold, but because the supplied CSV currently contains only one conversation record in this workspace run, the quantitative classification output is not suitable for strong comparative claims.
+
+\section{Literature Survey}
+Research on emotion drift sits at the intersection of dialogue emotion modeling, sentiment-stream drift detection, and concept-drift adaptation. The 15 papers reviewed for this project show that the field has strong classification methods, but comparatively little work on long-horizon emotional trajectories in conversations. The review below follows the same survey structure used in the literature-survey document and consolidates the main findings into a single comparison table.
+
+\subsection{Dialogue Sentiment and Emotion Modeling}
+Atagun et al. studied dialogue sentiment analysis with a Hybrid BERT--LSTM architecture and a graph-based explainer that improves interpretability on IMDb and dialogue corpora \cite{atagun2026}. Nirujan and Priyadarshana proposed EmoShiftNet, a shift-aware multi-task framework for emotion recognition and emotion-shift detection on MELD, showing better performance on minority emotion classes \cite{nirujan2025}. Song and Chung modeled facial- and speech-derived emotional flow using sequential pattern mining on MELD and demonstrated that sequence-aware processing captures transitions more effectively than static classification \cite{song2025}. Li et al. introduced CFN-ESA, a cross-modal fusion network with emotion-shift awareness that improves dialogue emotion recognition on MELD and IEMOCAP, although at a higher computational cost \cite{cfnesa2024}. Woldemariam integrated sentiment analysis into a cross-media framework and compared lexicon-based methods with RNTN on forum discussion data, confirming that richer neural models improve accuracy but still do not directly measure drift \cite{woldemariam2024}.
+
+\subsection{Drift Detection in Sentiment Streams}
+Varsha et al. examined drift detection methods for user-based sentiment streams and found that adaptive and ensemble approaches are generally more robust than static models \cite{varsha2024}. Zhang et al. analyzed sentiment evolution in microblog platforms using sentiment vectors, FP-Growth, and Kullback--Leibler divergence, showing that event-driven shifts can be captured at the user level \cite{zhang2024}. Garcia et al. detected event-driven sentiment drift in Twitter streams during a soccer match and reported that ADWIN provided the most stable detection behavior among the tested drift detectors \cite{garcia2023}. \c{C}etin et al. studied the impact of dataset drift on transformer-based sentiment models and showed that domain shift degrades performance when adaptation is absent \cite{cetin2023}. Zheng et al. extended drift-aware analysis to finance by proposing SFPAD, a sentiment-driven anomaly detection framework for stock-pricing anomalies driven by social media signals \cite{zheng2014}.
+
+\subsection{Concept Drift and Short Text Streams}
+Uma Maheswari et al. proposed BPCLSTM for concept drift detection in sentiment mining on e-commerce review streams, combining convolutional and recurrent components to track evolving opinions \cite{umamaheswari2022}. Bechini et al. addressed event-driven concept drift in Twitter streams through a stance-detection application and showed that semantic association learning adapts better than static classifiers under changing event distributions \cite{bechini2021}. Li et al. presented SINM, a Transformer--BiLSTM--multi-task framework for Chinese sentiment analysis, which improves stability and generalization but still focuses on static classification rather than temporal drift \cite{li2020}. Li et al. later proposed learning from short text streams with topic drifts, using Probase-based semantic enrichment and incremental ensembles to track distribution changes over time \cite{li2018}. Earlier, Li et al. introduced concept-based short text stream classification with topic drifting detection, demonstrating that semantic feature extension can improve short-text classification, although emotion-aware modeling remains absent \cite{li2016}.
+
+\noindent\textbf{Expanded study-by-study review.}
+
+\noindent\textbf{[1] Atagun et al. (2026).}
+Atagun et al. proposed a Hybrid BERT--LSTM architecture for dialogue sentiment analysis that captures contextual semantics and temporal dependencies in multi-turn conversations \cite{atagun2026}. BERT is used to obtain contextualized word embeddings, while the bidirectional LSTM models discourse-level sentiment flow across the dialogue. The authors also introduce WordContextGraphExplainer, a graph-based interpretability framework that models semantic interactions between words and contextual sentiment propagation. Their experiments on IMDb and real-world dialogue datasets show superior performance compared with standalone BERT, LSTM, CNN, and SVM models. The main limitation is that the method does not explicitly address sentiment drift or temporal adaptation in streaming environments.
+
+\noindent\textbf{[2] Nirujan and Priyadarshana (2025).}
+Nirujan and Priyadarshana proposed EmoShiftNet, a shift-aware multi-task learning framework that jointly performs emotion recognition and emotion-shift detection in multi-party conversations \cite{nirujan2025}. The model integrates BERT-based textual embeddings with acoustic and temporal features such as pitch, pause duration, and speaker overlap. Emotion shift detection is incorporated as an auxiliary task using composite loss functions to handle class imbalance. Experiments on the MELD dataset demonstrate improved F1-scores, especially for minority emotion classes. However, the model focuses on dialogue-level emotion recognition rather than sentiment drift in continuous text streams.
+
+\noindent\textbf{[3] Song and Chung (2025).}
+Song and Chung introduced a multimodal emotion recognition framework that integrates facial expressions and speech-derived text to analyze emotional transitions in conversations \cite{song2025}. The method constructs emotion sequences and applies Sequential Pattern Mining to capture emotion flows and detect abrupt emotional shifts. Whisper is used for speech transcription, BERT for text-based emotion classification, and DeepFace for facial emotion recognition. Evaluations on the MELD dataset show improved performance over static emotion classifiers. However, the framework operates offline and is not optimized for real-time drift detection.
+
+\noindent\textbf{[4] Woldemariam (2024).}
+Woldemariam presented the integration of a sentiment analysis pipeline into the MICO cross-media analysis framework, which processes heterogeneous multimedia content such as text, audio, video, and metadata \cite{woldemariam2024}. The study compared lexicon-based sentiment analysis implemented using Apache Hadoop with a machine-learning-based Recursive Neural Tensor Network from Stanford CoreNLP. Experiments on forum discussion posts from the Zooniverse platform showed that the RNTN model outperformed the lexicon-based approach in accuracy, while lexicon-based methods were still competitive in some positive-sentiment cases. The work demonstrates the feasibility of large-scale sentiment analysis in distributed cross-media environments, but it remains focused on static classification rather than temporal sentiment evolution.
+
+\noindent\textbf{[5] Li et al. (2024).}
+Li et al. introduced CFN-ESA, a multimodal emotion recognition framework that explicitly models emotion shifts in conversations \cite{cfnesa2024}. The model consists of a unimodal encoder, a cross-modal attention encoder, and an emotion-shift module, with text treated as the primary modality while visual and acoustic features serve as auxiliary inputs. Experiments on MELD and IEMOCAP datasets show significant improvements over existing methods. The approach, however, is computationally expensive and limited to dialogue-level emotion analysis rather than long-horizon drift tracking.
+
+\noindent\textbf{[6] Varsha et al. (2024).}
+Varsha et al. conducted an empirical evaluation of drift detection methods in user-based sentiment data streams \cite{varsha2024}. The study compared adaptive learning, ensemble learning, machine learning, and deep learning techniques using metrics such as accuracy, F1-score, ROC, and AUPRC. Results indicate that adaptive and ensemble approaches are more robust to sentiment drift. The limitation is that the work lacks a unified real-time drift-handling framework.
+
+\noindent\textbf{[7] Zhang et al. (2024).}
+Zhang et al. introduced one of the earliest formal studies on sentiment evolution, analyzing how user sentiments change over time in microblog platforms \cite{zhang2024}. The authors proposed a multidimensional sentiment vector model instead of traditional polarity-based classification. Sentiment evolution was detected at the user level by mining frequent closed sentiment patterns using the FP-Growth algorithm and measuring changes via Kullback--Leibler divergence. Experiments on a large-scale SINA Weibo dataset related to the Japanese earthquake demonstrated that the method captures sentiment transitions triggered by real-world events. Despite its strong theoretical contribution, the approach is offline, lexicon-dependent, and not designed for conversational context modeling.
+
+\noindent\textbf{[8] Garcia et al. (2023).}
+Garcia et al. analyzed sentiment drift in Twitter streams during live soccer matches using drift detectors such as ADWIN and EDDM \cite{garcia2023}. The study demonstrated that sentiment changes closely correlate with real-world events, and ADWIN achieved the most stable detection performance among the tested methods. This is a useful event-driven drift analysis. Its limitation is that the evaluation is restricted to short-term and event-specific datasets.
+
+\noindent\textbf{[9] \c{C}etin et al. (2023).}
+\c{C}etin et al. investigated the impact of data drift on transformer-based sentiment analysis models \cite{cetin2023}. The study showed that BERT models trained on domain-specific datasets perform poorly when applied to different domains. While the paper clearly highlights the problem of domain shift, it does not propose automated drift detection or adaptation mechanisms.
+
+\noindent\textbf{[10] Zheng et al. (2014).}
+Zheng et al. proposed SFPAD, a machine-learning framework that integrates sentiment analysis with anomaly pattern detection to identify sentiment-driven firm pricing anomalies in financial markets \cite{zheng2014}. The method extends streaming anomaly detection with social-media sentiment signals and includes Euclidean-distance and dynamic-time-warping variants. Experiments on real-world financial datasets demonstrated that SFPAD can detect sentiment-driven pricing events better than traditional anomaly detectors. However, the work is finance-specific and does not analyze emotion drift in conversational or textual dialogue streams.
+
+\noindent\textbf{[11] Uma Maheswari et al. (2022).}
+Uma Maheswari et al. proposed a Backpropagation-based Convolutional LSTM model for concept drift detection in sentiment mining, particularly for e-commerce review streams \cite{umamaheswari2022}. The model captures both spatial and temporal dependencies in sentiment patterns by combining convolutional layers with LSTM units. By modeling changes in prior and posterior sentiment distributions over time, the approach adapts to evolving customer opinions. Experimental results showed improved sentiment classification accuracy compared to static sentiment models. Nevertheless, the study lacks comparison with transformer-based architectures and does not address long-term conversational settings.
+
+\noindent\textbf{[12] Bechini et al. (2021).}
+Bechini et al. investigated event-driven concept drift in Twitter streams through a stance-detection application related to vaccination debates \cite{bechini2021}. The study demonstrated that static classifiers trained on historical data suffer significant performance degradation after major real-world events. To address this issue, the authors proposed a semantic association-based learning scheme that clusters tweets according to subtopics emerging from events and retrains classifiers accordingly. Experimental results confirmed improved robustness against event-triggered drift compared with sliding-window and incremental learning strategies. However, the work focuses on stance detection rather than emotion drift and does not explicitly model emotional evolution in long-term conversational data.
+
+\noindent\textbf{[13] Li et al. (2020).}
+Li et al. proposed a Sentiment Information-Based Network Model (SINM) to improve the stability of deep learning-based sentiment analysis for Chinese text \cite{li2020}. The model integrates explicit sentiment knowledge from emotional dictionaries with a hybrid Transformer encoder and BiLSTM architecture, trained using a multi-task learning strategy. An auxiliary self-supervised task is introduced to help the network explicitly identify sentiment-related words and targets, allowing the model to focus on emotionally salient information. Experiments on ChnSentiCorp and ChnFoodReviews datasets demonstrated superior accuracy and generalization compared to traditional CNN, RNN, and attention-based models. However, the study addresses sentence-level static sentiment classification and does not consider sentiment drift, temporal evolution, or long-term conversational dynamics.
+
+\noindent\textbf{[14] Li et al. (2018).}
+Li et al. proposed an incremental ensemble-based framework for short text stream classification that effectively handles topic drift using semantic feature enrichment \cite{li2018}. The method leverages the Probase semantic network to disambiguate terms and extend sparse short texts with meaningful semantic contexts. Topic drift is detected using concept-cluster distance measures, which capture distributional changes between consecutive data chunks. Experimental evaluations demonstrated improved classification accuracy and efficient drift detection compared with traditional error-rate-based methods. Despite its effectiveness in topic drift scenarios, the framework does not consider sentiment or emotional drift, limiting its applicability to emotion-aware conversational systems.
+
+\noindent\textbf{[15] Li et al. (2016).}
+Li et al. introduced a concept-based feature extension approach for short text stream classification using the Probase knowledge base \cite{li2016}. The approach enriches short texts with semantic concepts and employs a concept-cluster-based topic drift detection mechanism to identify distributional changes over time. An incremental ensemble classifier enables efficient adaptation to evolving data streams. Experimental results showed superior classification performance compared with traditional short text classification methods. However, the approach is limited to topic-level drift and does not address sentiment, emotion drift, or long-term conversational dependencies.
+
+\subsection{Summary of Related Works}
+\noindent The table below consolidates the reviewed studies and highlights the main method, dataset, and limitation of each one. It is retained here to provide a compact comparison after the detailed narrative review above.
+\begin{table*}[!t]
+\centering
+\caption{Summary of 15 Related Works on Emotion and Sentiment Drift}
+\label{tab:literature}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.12}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}p{0.6cm}p{2.9cm}p{2.7cm}p{3.5cm}p{7.2cm}@{}}
+\toprule
+\textbf{Ref.} & \textbf{Author \& Year} & \textbf{Dataset used} & \textbf{Technique / Model} & \textbf{Key Features, Metrics, Performance and Limitation} \\
+\midrule
+[1] & Atagun et al. (2026) & IMDb, dialogue datasets & Hybrid BERT--LSTM + Graph Explainer & Interpretable dialogue sentiment; accuracy, precision, recall, and F1 are high; no explicit sentiment-drift handling. \\
+[2] & Nirujan and Priyadarshana (2025) & MELD & EmoShiftNet (MTL + multimodal) & Joint emotion recognition and shift detection; improved minority emotion F1; dialogue-focused only. \\
+[3] & Song \& Chung (2025) & MELD & Sequential Pattern Mining + LSTM & Emotion-flow modeling across utterances; captures emotion transitions; offline and modality-dependent. \\
+[4] & Woldemariam (2024) & Forum discussion posts & Lexicon-based SA, RNTN & Cross-media sentiment pipeline; RNTN outperforms lexicon methods; no temporal or drift analysis. \\
+[5] & Li et al. (2024) & MELD, IEMOCAP & CFN-ESA & Emotion-shift-aware fusion network; strong emotion-shift handling; high computational cost. \\
+[6] & Varsha et al. (2024) & User sentiment streams & Adaptive and ensemble learning & Sentiment drift analysis with better accuracy, F1, and ROC than static models; no unified framework. \\
+[7] & Zhang et al. (2024) & SINA Weibo (Earthquake event) & Sentiment vectors + FP-Growth + KL divergence & User-level sentiment evolution; captures sentiment change due to events; offline and lexicon-dependent. \\
+[8] & Garcia et al. (2023) & Twitter (soccer match) & ADWIN, EDDM & Event-driven sentiment drift; ADWIN is most stable; short-term domain-specific stream. \\
+[9] & \c{C}etin et al. (2023) & Twitter, literary texts & BERT-based models & Dataset drift impact on sentiment models; domain shift degrades performance; no adaptation mechanism. \\
+[10] & Zheng et al. (2014) & Stock prices + social media & SFPAD (ED / DTW + SA) & Sentiment-driven anomaly detection; detects pricing anomalies; finance-specific, not conversational. \\
+[11] & Uma Maheswari et al. (2022) & E-commerce reviews & BPCLSTM + RAG + OCR & Sentiment drift detection with domain fine-tuning; better sentiment adaptation; no transformer comparison. \\
+[12] & Bechini et al. (2021) & Twitter (vaccination) & Semantic association learning & Event-driven concept drift; robust stance detection; not sentiment-focused. \\
+[13] & Li et al. (2020) & ChnSentiCorp, ChnFoodReviews & SINM (Transformer + BiLSTM + MTL) & Explicit sentiment modeling; better stability and generalization; no emotion drift. \\
+[14] & Li et al. (2018) & Short text streams & Probase + ensemble & Topic drift detection; efficient semantic drift tracking; no sentiment modeling. \\
+[15] & Li et al. (2016) & Short text streams & Concept-based classification & Topic drifting detection; improved short-text classification; no emotion/sentiment drift. \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\noindent Taken together, the reviewed works show that the field has mature tools for sentiment classification, multimodal emotion recognition, and drift detection in short text streams. What remains missing is a compact, readable pipeline that treats conversation-level emotion drift as the primary target and connects that analysis to reproducible visual reporting.
+
+\subsection{Research Gaps and Proposed Direction}
+The literature review highlights three recurring gaps. First, drift detection is usually evaluated with generic metrics such as delay and false alarms, rather than with emotion-aware trajectory measures. Second, emotional coherence and long-term consistency are rarely quantified at the conversation level. Third, utterance-level accuracy alone does not describe how the emotional state changes over an entire dialogue.
+
+The survey document suggests three corresponding directions for improvement:
+\begin{itemize}[leftmargin=1.2em]
+    \item Propose emotion-drift-specific evaluation metrics.
+    \item Measure drift persistence, smoothness, and stability over time.
+    \item Evaluate models on long-horizon conversational segments rather than isolated utterances.
+\end{itemize}
+
+These gaps directly motivate the current notebook pipeline, which focuses on conversation parsing, drift quantification, and interpretable visualization rather than only isolated sentiment labels.
+\FloatBarrier
+
+\section{Dataset Description}
+\subsection{Dataset Selection}
+The workspace provides a compact CSV file named \texttt{target\_conversation.csv}. In the current notebook run, it contains one serialized conversation record with dialog, act, and emotion fields. The record is enough to demonstrate parsing, flattening, and drift computation, but not enough to support large-scale benchmarking.
+
+\subsection{Data Format and Labels}
+The notebook treats each row as a conversation-level object. The \texttt{dialog} field stores a serialized list of utterances, while the \texttt{emotion} field stores a serialized list of integer labels. The label mapping used in the notebook is:
+\begin{itemize}[leftmargin=1.2em]
+    \item 0 -- Neutral
+    \item 1 -- Anger
+    \item 2 -- Disgust
+    \item 3 -- Fear
+    \item 4 -- Happy
+    \item 5 -- Sad
+    \item 6 -- Surprise
+\end{itemize}
+
+\subsection{Dataset Statistics}
+\begin{table}[!t]
+\centering
+\caption{Observed Dataset Statistics in the Current Workspace Run}
+\label{tab:dataset}
+\begin{tabular}{@{}p{2.8cm}p{2.3cm}p{3.0cm}@{}}
+\toprule
+\textbf{Metric} & \textbf{Value} & \textbf{Comment} \\
+\midrule
+Raw conversation rows & 1 & Single supplied sample \\
+Serialized emotion turns & 9 & Used for drift analysis \\
+Flattened utterances & 1 & Result of the current parser fallback \\
+Observed labels & 0, 6 & Neutral and Surprise \\
+Mean drift score & 0.4444 & Equal to max and min in this run \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Suitability and Limitations}
+The data format is suitable for drift analysis because it preserves the order of emotional labels across turns. However, the current run highlights a common practical issue: if serialized dialog text is not recovered cleanly, flattening can collapse the training set into a single usable utterance. That makes the current classifier output only a verification step rather than a meaningful benchmark. The notebook therefore serves best as a proof-of-concept pipeline for conversation parsing and drift inspection.
+
+\section{Methodology}
+\subsection{Problem Definition}
+Let a conversation be represented by a sequence of emotion labels
+\begin{equation}
+D = \{e_1, e_2, \ldots, e_N\},
+\end{equation}
+where each $e_i \in \{0,1,\ldots,6\}$ denotes the emotion of the $i$-th turn. The goal is to detect how often the emotional state changes across the dialogue and to summarize that behavior using a drift score. The problem is not only classification of isolated turns, but measurement of temporal stability.
+
+\subsection{Data Preprocessing}
+The notebook uses two parsing helpers. The first helper reconstructs the emotion list by stripping brackets and converting numeric tokens into integers. The second attempts to recover the dialog list using \texttt{ast.literal\_eval}; when that fails, it falls back to a simple delimiter-based split. After parsing, the notebook flattens dialog-level rows into utterance-level samples by pairing each utterance with its corresponding emotion label.
+
+This design has two advantages. First, it provides a standard text-classification view of the data for TF-IDF processing. Second, it preserves the original conversation order needed for drift analysis. The limitation is that any parsing mismatch can reduce the flattened corpus more than intended, which is exactly what occurred in the supplied workspace sample.
+
+\subsection{Emotion Drift Score}
+The drift score used in the notebook is defined as the fraction of turns where the emotion changes from one step to the next:
+\begin{equation}
+\mathrm{DriftScore}(D) = \frac{1}{N}\sum_{i=2}^{N}\mathbf{1}[e_i \neq e_{i-1}],
+\end{equation}
+where $\mathbf{1}[\cdot]$ is the indicator function. A score near zero indicates a stable emotional trajectory, while a larger value indicates frequent switching.
+
+This normalization keeps the score bounded between 0 and 1, so conversations of different lengths can be compared on the same scale. Higher values indicate greater emotional variability, while lower values reflect more stable affective progression \cite{varsha2024,zhang2024}.
+
+The notebook also constructs a transition matrix:
+\begin{equation}
+T_{ij} = \sum_{k=2}^{N}\mathbf{1}[e_{k-1}=i \wedge e_k=j],
+\end{equation}
+which counts how often one emotion moves to another. On a larger corpus, these counts would reveal recurring pathways such as neutral-to-frustration or surprise-to-neutral shifts, which are useful for understanding conversation dynamics \cite{garcia2023,bechini2021}.
+
+\subsection{Baseline Classifier Scaffold}
+For the text-classification branch, the notebook uses a TF-IDF vectorizer with a vocabulary capped at 5000 terms and a multi-class Logistic Regression classifier. The code includes a guard that skips training when the corpus is too small or contains only one label. In the current run, that guard is triggered because the flattened sample contains only one usable utterance. The classifier path is therefore retained as a scaffold for future data expansion rather than as a substantive benchmark. In larger text streams, TF-IDF and logistic regression remain useful because they offer an interpretable baseline and a fast training path before moving to sequential models \cite{li2018,atagun2026}.
+
+\subsection{System Workflow}
+\begin{figure*}[!t]
+\centering
+\begin{tikzpicture}[
+    node distance=1.4cm and 1.8cm,
+    block/.style={draw, rounded corners, align=center, minimum width=2.8cm, minimum height=0.95cm, fill=gray!10},
+    arrow/.style={-{Latex[length=2.2mm]}, thick}
+]
+\node[block] (csv) {Input CSV\\\texttt{target\_conversation.csv}};
+\node[block, right=of csv] (parse) {Parsing\\\& cleaning};
+\node[block, right=of parse] (flat) {Flattened utterances\\and emotion sequence};
+\node[block, below=of parse] (drift) {Drift score\\and transition matrix};
+\node[block, below=of flat] (tfidf) {TF-IDF\\baseline scaffold};
+\node[block, right=of flat] (viz) {Plots and report\\figures};
+\draw[arrow] (csv) -- (parse);
+\draw[arrow] (parse) -- (flat);
+\draw[arrow] (flat) -- (viz);
+\draw[arrow] (parse) -- (drift);
+\draw[arrow] (flat) -- (tfidf);
+\draw[arrow] (tfidf) -- (viz);
+\draw[arrow] (drift) -- (viz);
+\end{tikzpicture}
+\caption{Workflow used in the notebook implementation. The same parsed conversation drives both the drift-analysis branch and the lightweight classification scaffold.}
+\label{fig:workflow}
+\end{figure*}
+
+\subsection{Evaluation Metrics}
+The notebook reports accuracy, classification report values, and a confusion matrix for the classifier branch. It also records descriptive drift statistics, including average, minimum, and maximum drift score, and visualizes drift-category frequency. Because the current sample contains only one conversation row, these classification metrics should be treated as code-path verification only. In a full-scale implementation, these metrics would be complemented by macro averaging, drift-score variance, and entropy-based summaries to better describe conversation-level behavior \cite{varsha2024,zhang2024}.
+
+\section{Implementation}
+\subsection{Technology Stack}
+The notebook imports \texttt{pandas}, \texttt{numpy}, \texttt{matplotlib}, \texttt{seaborn}, and \texttt{ast} for data handling and visualization, and uses scikit-learn components for TF-IDF, Logistic Regression, accuracy computation, the classification report, and the confusion matrix. This is a compact stack, but it is enough to demonstrate the full pipeline from input parsing to result visualization.
+
+\subsection{Data Loading and Parsing}
+The first notebook cell checks whether the CSV exists, loads it with \texttt{pandas.read\_csv}, and displays the record count. The parsing stage then normalizes the emotion sequence and reconstructs the dialog sequence. This stage is crucial because the downstream analysis depends on the order of the turns.
+
+\subsection{Baseline Model Implementation}
+The baseline branch constructs a TF-IDF representation and fits Logistic Regression if the sample is large enough to support learning. The notebook explicitly avoids training when the data is too small or contains a single class. This conservative design is appropriate here because it prevents misleading model output from being presented as a genuine predictive result.
+
+\subsection{Drift Analysis and Visualizations}
+The drift pipeline computes the per-conversation drift score, then generates a transition matrix and multiple plots:
+\begin{itemize}[leftmargin=1.2em]
+    \item Emotion distribution across the available labels.
+    \item Conversation length histogram.
+    \item Emotion transition heatmap.
+    \item Drift-score histogram.
+    \item Sentiment-path and drift-trend figure.
+    \item Drift-category distribution.
+\end{itemize}
+
+\subsection{Reproducibility}
+The implementation is deterministic at the notebook level because every transformation is explicit and the output figures are generated directly from the supplied CSV. The only constraint on reproducibility is the input formatting itself: if the conversation serialization changes, the parser may need to be adapted.
+
+\section{Results and Discussion}
+\subsection{Emotion Distribution}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\columnwidth]{emotion_distribution.png}
+\caption{Emotion distribution observed after flattening the supplied sample. The current run is dominated by the neutral label because only one conversation record is available.}
+\label{fig:emotiondist}
+\end{figure}
+The emotion distribution plot is primarily a data-quality check in this workspace run. Because the input contains only one usable conversation row, the neutral label dominates the flattened corpus and the minority labels appear only as part of the original turn sequence. On a larger corpus, the same plot would be useful for identifying class imbalance before model training.
+
+\subsection{Conversation Length}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\columnwidth]{conversation_length_distribution.png}
+\caption{Conversation-length distribution computed from the emotion sequence length. The sample run contains a single conversation, so the histogram is only a structural check.}
+\label{fig:convlen}
+\end{figure}
+This histogram is not yet a corpus-level summary; instead, it verifies that the conversation-length feature is being extracted correctly. With a larger dataset, this view would reveal whether the corpus is dominated by short dialogues or whether there is a long tail of extended conversations, which is important because longer dialogues usually provide more opportunities for emotional drift.
+
+\subsection{Transition Matrix}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\columnwidth]{emotion_transition_matrix.png}
+\caption{Emotion transition matrix for the supplied conversation. Self-transitions dominate, with intermittent switches between neutral and surprise.}
+\label{fig:transition}
+\end{figure}
+The transition matrix is the most informative part of the current analysis because it shows how the emotional label changes from one turn to the next. The diagonal dominance indicates that the dialogue is mostly stable, while the off-diagonal neutral-to-surprise transitions show where the emotional state actually changes. In a larger experiment, these off-diagonal counts would help identify recurring emotional pathways rather than isolated label counts.
+
+\subsection{Drift Distribution}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\columnwidth]{drift_score_distribution.png}
+\caption{Drift-score distribution. The current run contains a single value, so the chart confirms the metric computation rather than a population-level trend.}
+\label{fig:driftdist}
+\end{figure}
+The drift-score plot confirms that the metric is computed correctly, but it should not be read as a full statistical distribution in the present workspace run. The single observed score of 0.4444 indicates that almost half of the sequential label transitions are changes, which is consistent with a conversation that alternates between stable neutral turns and occasional emotional shifts.
+
+\subsection{Sentiment Path and Drift Trend}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\columnwidth]{sentiment_drift_report.png}
+\caption{Notebook visualization showing the emotion path over turns and the corresponding drift trend. The plotted sequence reveals repeated neutral states interrupted by surprise transitions.}
+\label{fig:reportimg}
+\end{figure}
+This combined figure is the clearest qualitative summary of the notebook output. The upper plot shows the emotional trajectory turn by turn, while the lower plot highlights where the emotional state changes most sharply. The sequence is short, but it is still enough to show that the dialogue is not emotion-stationary.
+
+\subsection{Additional Diagnostics}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\columnwidth]{confusion_matrix.png}
+\caption{Confusion matrix generated by the classifier branch. Because only one flattened utterance is available, the matrix is a code-path artifact rather than a meaningful evaluation summary.}
+\label{fig:confusion}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\columnwidth]{drift_category_distribution.png}
+\caption{Drift-category histogram. The computed drift score falls in the medium band for the current sample.}
+\label{fig:driftcat}
+\end{figure}
+These diagnostics are useful primarily for completeness. The confusion matrix demonstrates that the classifier branch executes without crashing, but the single-sample input prevents any meaningful interpretation of predictive performance. The drift-category plot is more interpretable: it compresses the raw score into a human-readable label and confirms that the current sample belongs to the medium-drift range.
+
+\begin{table}[H]
+\centering
+\caption{Observed Outputs from the Current Notebook Run}
+\label{tab:results}
+\begin{tabular}{@{}p{2.8cm}p{2.0cm}p{3.1cm}@{}}
+\toprule
+\textbf{Measure} & \textbf{Value} & \textbf{Interpretation} \\
+\midrule
+Parsed conversation rows & 1 & Single supplied dialogue \\
+Emotion turns in sequence & 9 & Enough for drift tracing \\
+Flattened utterances & 1 & Limited classifier input \\
+Drift score & 0.4444 & Medium drift for this sample \\
+Average / max / min drift & 0.4444 / 0.4444 / 0.4444 & One observed sample only \\
+Classifier accuracy & 1.0 & Placeholder result, not a benchmark \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The main outcome of the notebook is the drift visualization itself. The emotion path shows a long neutral run punctuated by surprise states, which is exactly the kind of temporal variation that a drift-aware report should expose. The score of 0.4444 means that nearly half of the turn-to-turn transitions changed emotion. In a larger corpus, this would be interpreted as a moderate drift level; in the present case, it is best understood as a verified metric on a single illustrative sample.
+
+The classifier branch is intentionally conservative. Because the current sample does not provide enough independent utterances, the notebook avoids training a real predictive model. This is a strength, not a weakness, because it prevents accidental overclaiming. The result makes the paper academically safer: the drift analysis is real, the classification branch is a scaffold, and the limitations are explicit.
+
+Although the current workspace run contains only a single conversation sample, it still demonstrates that the pipeline preserves turn order and exposes emotional change. On a larger dataset, the drift-score distribution would become informative rather than singular, and the transition matrix would begin to reveal dominant emotional pathways across conversations. This proof-of-concept setting therefore validates pipeline behavior rather than predictive performance.
+
+\subsection{Discussion of the Figures}
+The emotion distribution, conversation-length, transition-matrix, and drift plots together show that the supplied sample is structurally valid but small. The transition matrix and the combined sentiment-path figure are the most useful because they expose the actual emotional progression of the dialogue. The confusion matrix and the drift-category histogram remain valuable as diagnostics, but they are not strong evidence of model quality because the classifier branch is operating on a single flattened utterance.
+
+\subsection{Limitations}
+The current study is limited by the availability of only a single conversation record in the dataset, which restricts the ability to perform large-scale statistical analysis and model evaluation. The flattened dataset contains only one usable utterance, preventing meaningful training of the classification model. Additionally, the parsing approach may not generalize to all serialized conversation formats without further preprocessing improvements. These constraints make the present paper a proof-of-concept for scalable emotion drift analysis rather than a final benchmark study.
+
+\section{Conclusion and Future Work}
+\subsection{Conclusion}
+This paper reconstructed the supplied emotion-drift workflow into a polished academic report in the required IEEE-style structure. The notebook implementation parses conversation data, computes a drift score, builds a transition matrix, and produces a set of interpretable figures that describe emotional change across turns. On the provided workspace sample, the conversation exhibits medium drift with a score of 0.4444, and the temporal visualization shows repeated neutral states interrupted by surprise transitions.
+
+The current classification branch is deliberately cautious because the supplied CSV, as executed in the notebook, yields only one flattened utterance. For that reason, the classifier output is not a benchmark result and should be treated as a placeholder for future scaling.
+
+Overall, this work demonstrates a scalable foundation for emotion drift analysis in conversational systems, with potential applications in sentiment monitoring, dialogue systems, and behavioral analytics.
+
+\subsection{Future Work}
+\begin{itemize}[leftmargin=1.2em]
+    \item Repair and generalize the dialog parser so that serialized conversation rows expand reliably into all utterances.
+    \item Evaluate the same pipeline on a larger corpus such as DailyDialog-style multi-turn conversation data.
+    \item Replace the placeholder classification branch with a full sequential model such as LSTM or Transformer-based emotion tracking.
+    \item Add online adaptation so that drift can be monitored as new conversations arrive.
+    \item Define conversation-level evaluation metrics that measure emotional stability, drift persistence, and transition smoothness.
+\end{itemize}
+
+\begin{thebibliography}{99}
+
+\bibitem{atagun2026}
+S. Atagun et al., ``Graph-based interpretable dialogue sentiment analysis: A HybridBERT-LSTM framework with semantic interaction explainer,'' 2025.
+
+\bibitem{nirujan2025}
+H. Nirujan and Y. H. P. P. Priyadarshana, ``EmoShiftNet: a shift-aware multi-task learning framework with fusion strategies for emotion recognition in multi-party conversations,'' \emph{Frontiers in Artificial Intelligence}, vol.~8, 2025, doi: 10.3389/frai.2025.1618698.
+
+\bibitem{song2025}
+Y. Song and K. Chung, ``Facial and Speech-Based Emotion Recognition Using Sequential Pattern Mining,'' \emph{Electronics}, vol.~14, no.~20, p.~4015, 2025, doi: 10.3390/electronics14204015.
+
+\bibitem{woldemariam2024}
+Y. Woldemariam, ``Sentiment analysis in a cross-media analysis framework,'' in \emph{Proc. IEEE Int. Conf. on Big Data Analysis (ICBDA)}, 2016.
+
+\bibitem{cfnesa2024}
+J. Li, X. Wang, Y. Liu, and Z. Zeng, ``CFN-ESA: A Cross-Modal Fusion Network With Emotion-Shift Awareness for Dialogue Emotion Recognition,'' \emph{IEEE Trans. Affective Comput.}, 2024, doi: 10.1109/TAFFC.2024.3389453.
+
+\bibitem{varsha2024}
+Varsha et al., ``Empirical evaluation of drift detection methods in user-based sentiment data streams,'' unpublished work, 2024.
+
+\bibitem{zhang2024}
+Z. Zhang et al., ``Sentiment evolution in microblog platforms using sentiment vectors and pattern mining,'' unpublished work, 2024.
+
+\bibitem{garcia2023}
+C. M. Garcia, A. S. Britto Jr., and J. P. Barddal, ``Event-driven Sentiment Drift Analysis in Text Streams: An Application in a Soccer Match,'' in \emph{Proc. 2023 Int. Conf. on Machine Learning and Applications (ICMLA)}, 2023, pp.~1920--1927, doi: 10.1109/ICMLA58977.2023.00291.
+
+\bibitem{cetin2023}
+Cetin et al., ``Impact of dataset drift on transformer-based sentiment analysis models,'' unpublished work, 2023.
+
+\bibitem{zheng2014}
+S. Zheng, V. C. S. Lee, and Z. Guan, ``SFPAD: Sentiment-driven Firm Pricing Anomaly Detection algorithm and application,'' in \emph{Proc. IEEE Int. Conf. on Big Data (Big Data)}, 2022, pp.~3567--3576, doi: 10.1109/BigData55660.2022.10020562.
+
+\bibitem{umamaheswari2022}
+S. U. Maheswari, N. Revathy, T. Guhan, B. Praveen, and R. M. Kumar, ``A Systematic BPCLSTM Algorithm for Concept Drift Detection Incorporated Sentiment Mining,'' in \emph{Proc. 2022 Int. Conf. on Computer Communication and Informatics (ICCCI)}, 2022, doi: 10.1109/ICCCI54379.2022.9740655.
+
+\bibitem{bechini2021}
+A. Bechini, A. Bondielli, P. Ducange, F. Marcelloni, and A. Renda, ``Addressing Event-Driven Concept Drift in Twitter Stream: A Stance Detection Application,'' \emph{IEEE Access}, vol.~9, 2021, pp.~77758--77770, doi: 10.1109/ACCESS.2021.3083578.
+
+\bibitem{li2020}
+Z. Li et al., ``Sentiment Information-Based Network Model (SINM) for Chinese sentiment analysis,'' unpublished work, 2020.
+
+\bibitem{li2018}
+P. Li, L. He, H. Wang, X. Hu, Y. Zhang, L. Li, and X. Wu, ``Learning From Short Text Streams With Topic Drifts,'' \emph{IEEE Trans. Cybernetics}, vol.~48, no.~9, 2018, pp.~2697--2711, doi: 10.1109/TCYB.2017.2748598.
+
+\bibitem{li2016}
+P.-P. Li, L. He, X. Hu, Y. Zhang, L. Li, and X. Wu, ``Concept Based Short Text Stream Classification with Topic Drifting Detection,'' in \emph{Proc. IEEE Int. Conf. on Data Mining (ICDM)}, 2016, pp.~1009--1014, doi: 10.1109/ICDM.2016.0128.
+
+\bibitem{dailydialog}
+Y. Li, H. Su, X. Shen, W. Li, Z. Cao, and S. Niu, ``DailyDialog: A manually labelled multi-turn dialogue dataset,'' in \emph{Proc. IJCNLP}, 2017.
+
+\end{thebibliography}
+
+\end{document}

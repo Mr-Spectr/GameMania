@@ -1,0 +1,52 @@
+{
+  "target": "not.fully.paid",
+  "dropped_features": [
+    "fico"
+  ],
+  "numeric_cols": [
+    "credit.policy",
+    "int.rate",
+    "installment",
+    "log.annual.inc",
+    "dti",
+    "days.with.cr.line",
+    "revol.bal",
+    "revol.util",
+    "inq.last.6mths",
+    "delinq.2yrs",
+    "pub.rec"
+  ],
+  "dummy_cols": [
+    "purpose_credit_card",
+    "purpose_debt_consolidation",
+    "purpose_educational",
+    "purpose_home_improvement",
+    "purpose_major_purchase",
+    "purpose_small_business"
+  ],
+  "feature_cols": [
+    "credit.policy",
+    "int.rate",
+    "installment",
+    "log.annual.inc",
+    "dti",
+    "days.with.cr.line",
+    "revol.bal",
+    "revol.util",
+    "inq.last.6mths",
+    "delinq.2yrs",
+    "pub.rec",
+    "purpose_credit_card",
+    "purpose_debt_consolidation",
+    "purpose_educational",
+    "purpose_home_improvement",
+    "purpose_major_purchase",
+    "purpose_small_business"
+  ],
+  "threshold": 0.5449999999999999,
+  "pos_weight": 5.248725790010194,
+  "class_counts": {
+    "0": 8045,
+    "1": 1533
+  }
+}
